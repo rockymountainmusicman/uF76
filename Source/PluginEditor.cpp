@@ -53,11 +53,17 @@ Uf76Editor::Uf76Editor (Uf76Processor& p)
     for (auto* sl : { &attack, &release, &color })
         tenScale (*sl);
 
-    for (int i = 0; i < processor.getNumPresets(); ++i)
-        presetBox.addItem (processor.getPresetName (i), i + 1);
-    presetBox.setTextWhenNothingSelected ("Presets");
-    presetBox.onChange = [this] { processor.applyPreset (presetBox.getSelectedId() - 1); };
-    content.addAndMakeVisible (presetBox);
+    {
+
+        juce::StringArray factory;
+
+        for (int i = 0; i < processor.getNumPresets(); ++i) factory.add (processor.getPresetName (i));
+
+        presets = std::make_unique<ufx::PresetBar> (processor, "uF76", factory, [this] (int i) { processor.applyPreset (i); });
+
+        content.addAndMakeVisible (*presets);
+
+    }
 
     addAndMakeVisible (content);
     setResizable (true, true);
@@ -161,7 +167,7 @@ void Uf76Editor::layout()
 {
     auto area = juce::Rectangle<int> (0, 0, baseW, baseH).reduced (20);
     auto header = area.removeFromTop (44);
-    presetBox.setBounds (header.removeFromRight (190).withSizeKeepingCentre (190, 28));
+    presets->setBounds (header.removeFromRight (330).withSizeKeepingCentre (330, 28));
     area.removeFromTop (8);
 
     panelMeter = area.removeFromTop (84);

@@ -2,6 +2,12 @@
 
 A VST3 (and standalone) optical compressor. The compression element is modelled on a vintage tube optical leveling amplifier (photocell shunt, two-stage light dynamics, soft-knee sidechain), driven by a fast limiter-style control set: Input, Output, Attack, Release, Ratio and a switchable meter.
 
+## Presets
+The bar at the top of the window lists the factory presets and **Your presets**. **<** and **>** step through them. **Save** asks for
+a name and stores all the current settings in `Documents / uFx Presets / uF76` (a small `.ufxpreset` file, safe to copy to another
+computer); **Delete** moves one of your presets to the trash, and **Open the presets folder** shows them. The same presets appear in
+the uF76 built into The Workshop.
+
 ## Build
 
 Requires CMake 3.22+ and a C++17 compiler. JUCE 8 is fetched automatically.

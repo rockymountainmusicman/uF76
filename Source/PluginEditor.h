@@ -2,6 +2,7 @@
 
 #include "PluginProcessor.h"
 #include "Look.h"
+#include "UserPresets.h"
 
 // Simple segmented bar meter used for gain reduction / output level.
 class MeterBar : public juce::Component
@@ -77,7 +78,8 @@ private:
     juce::Rectangle<int> panelMeter, panelMain;
     MeterBar meter;
     juce::ToggleButton active { "On" }, link { "Link" };
-    juce::ComboBox ratio, meterMode, presetBox;
+    juce::ComboBox ratio, meterMode;
+    std::unique_ptr<ufx::PresetBar> presets;   // factory presets + your own (Save / Delete)
     juce::Label ratioL, meterModeL;
     juce::Slider input, attack, release, output, color;
     juce::Label inputL, attackL, releaseL, outputL, colorL;

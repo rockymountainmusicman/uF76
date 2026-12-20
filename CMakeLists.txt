@@ -31,6 +31,7 @@ target_sources(uF76 PRIVATE
     Source/PluginProcessor.h
     Source/PluginEditor.cpp
     Source/PluginEditor.h
+    Source/UserPresets.h
     Source/dsp/OpticalComp.h)
 
 target_compile_definitions(uF76 PUBLIC
