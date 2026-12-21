@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "Adaa.h"
 
 namespace uf76
 {
@@ -100,6 +101,7 @@ public:
     void reset()
     {
         for (auto& c : ch) c = ChannelState {};
+        for (auto& sh : sat) sh.reset();
         grDb = 0.0; chGrDb[0] = chGrDb[1] = 0.0;
     }
 
@@ -136,7 +138,8 @@ public:
             worst = std::max (worst, chGrDb[c]);
 
             double y = xs[c] * gain;
-            y = parts::satHeadroom * (std::tanh (satK * y / parts::satHeadroom + satBias) - satBiasOffset) / satK;
+            // output-stage saturation, alias-suppressed without oversampling (second-order ADAA, see Adaa.h)
+            y = parts::satHeadroom * (sat[c].process (satK * y / parts::satHeadroom + satBias) - satBiasOffset) / satK;
             y *= outGain;
 
             x[c] = mix * y + (1.0 - mix) * x[c];
@@ -183,6 +186,7 @@ private:
     double fs = 48000.0;
     Params target, current;
     ChannelState ch[2];
+    ufx::adaa::Shaper<ufx::adaa::Tanh> sat[2];
     int counter = 0;
     double mix = 1.0;
     double inGain = 1.0, outGain = 1.0, ratio = 4.0;

@@ -60,17 +60,12 @@ uf76::Params Uf76Processor::readParams() const
     return p;
 }
 
-void Uf76Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void Uf76Processor::prepareToPlay (double sampleRate, int)
 {
-    oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-        2, oversampleFactorLog2,
-        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
-    maxBlock = juce::jmax (64, samplesPerBlock);
-    oversampling->initProcessing ((size_t) maxBlock);
-    setLatencySamples ((int) std::ceil (oversampling->getLatencyInSamples()));
-
+    // No oversampling: the colour stage is alias-suppressed with ADAA (dsp/Adaa.h), so there is no latency either.
+    setLatencySamples (0);
     comp.setTarget (readParams());
-    comp.prepare (sampleRate * (1 << oversampleFactorLog2));
+    comp.prepare (sampleRate);
 }
 
 void Uf76Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -85,34 +80,22 @@ void Uf76Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     comp.setTarget (readParams());
 
     float maxGr = 0.0f;
-    if (oversampling == nullptr || numCh == 0)
+    if (numCh == 0)
         return;
 
-    // The host (or a plugin host wrapped around us) may send blocks larger than the size announced in
-    // prepareToPlay, so the oversampler is fed in chunks it is guaranteed to have room for.
-    juce::dsp::AudioBlock<float> fullBlock (buffer);
-    for (size_t pos = 0; pos < fullBlock.getNumSamples(); pos += (size_t) maxBlock)
+    const int n = buffer.getNumSamples();
+    for (int i = 0; i < n; ++i)
     {
-        const size_t len = std::min ((size_t) maxBlock, fullBlock.getNumSamples() - pos);
-        auto in = fullBlock.getSubsetChannelBlock (0, (size_t) numCh).getSubBlock (pos, len);
-        auto up = oversampling->processSamplesUp (in);
+        double frame[2] = { 0.0, 0.0 };
+        for (int c = 0; c < numCh; ++c)
+            frame[c] = (double) buffer.getReadPointer (c)[i];
 
-        const size_t n = up.getNumSamples();
-        for (size_t i = 0; i < n; ++i)
-        {
-            double frame[2] = { 0.0, 0.0 };
-            for (int c = 0; c < numCh; ++c)
-                frame[c] = (double) up.getChannelPointer ((size_t) c)[i];
+        comp.processFrame (frame, numCh);
 
-            comp.processFrame (frame, numCh);
+        for (int c = 0; c < numCh; ++c)
+            buffer.getWritePointer (c)[i] = (float) frame[c];
 
-            for (int c = 0; c < numCh; ++c)
-                up.getChannelPointer ((size_t) c)[i] = (float) frame[c];
-
-            maxGr = juce::jmax (maxGr, (float) comp.getGainReductionDb());
-        }
-
-        oversampling->processSamplesDown (in);
+        maxGr = juce::jmax (maxGr, (float) comp.getGainReductionDb());
     }
 
     float peak = 0.0f;
