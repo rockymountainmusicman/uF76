@@ -22,6 +22,19 @@
 
 namespace uf76
 {
+    // tanh(u + b) - tanh(b): the colour stage's biased curve, shifted so 0 in gives exactly 0 out (silence stays silent)
+    struct BiasedTanh
+    {
+        double b = 0.0, tb = 0.0;
+        void set (double bias) { b = bias; tb = std::tanh (bias); }
+        double f  (double u) const { return std::tanh (u + b) - tb; }
+        double F1 (double u) const { return ufx::adaa::logCosh (u + b) - tb * u; }
+        double F2 (double u) const { return ufx::adaa::logCoshIntegral (u + b) - 0.5 * tb * u * u; }
+    };
+}
+
+namespace uf76
+{
 constexpr double pi = 3.14159265358979323846;
 
 namespace parts
@@ -139,7 +152,7 @@ public:
 
             double y = xs[c] * gain;
             // output-stage saturation, alias-suppressed without oversampling (second-order ADAA, see Adaa.h)
-            y = parts::satHeadroom * (sat[c].process (satK * y / parts::satHeadroom + satBias) - satBiasOffset) / satK;
+            y = parts::satHeadroom * sat[c].process (satK * y / parts::satHeadroom) / satK;
             y *= outGain;
 
             x[c] = mix * y + (1.0 - mix) * x[c];
@@ -175,6 +188,8 @@ private:
         satK = 1.0 + 1.5 * current.color;
         satBias = 0.12 * current.color;
         satBiasOffset = std::tanh (satBias);
+        for (auto& sh : sat)
+            if (sh.curve.b != satBias) { sh.curve.set (satBias); sh.curveChanged(); }
 
         // timing: attack ~2-40 ms; release fast stage ~25-250 ms, slow tail ~1.5-6 s
         aAttack   = coef (0.040 * std::pow (0.04, current.attack));
@@ -186,7 +201,7 @@ private:
     double fs = 48000.0;
     Params target, current;
     ChannelState ch[2];
-    ufx::adaa::Shaper<ufx::adaa::Tanh> sat[2];
+    ufx::adaa::Shaper<BiasedTanh> sat[2];
     int counter = 0;
     double mix = 1.0;
     double inGain = 1.0, outGain = 1.0, ratio = 4.0;
