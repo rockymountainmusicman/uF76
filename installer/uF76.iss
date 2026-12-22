@@ -1,31 +1,70 @@
-; Inno Setup script, built by the CI workflow (see .github/workflows/build.yml)
+; uF76 by uFx Audio: the Windows installer (Inno Setup 6), made by .github/workflows/build.yml. All uFx Audio installers work alike:
+;   VST3 plugin   C:\Program Files\Common Files\VST3\uFx Audio
+;   app           C:\Program Files\uFx Audio\uF76, with a Desktop shortcut you can untick
+; Versions from before the uFx Audio folder are removed first, so no plugin is there twice. Presets and settings are kept.
+#ifndef MyVersion
+  #define MyVersion "0.1.0"
+#endif
+#define MyApp "uF76"
+#define MyVst3 "uF76.vst3"
+#define MyExe "uF76.exe"
+
 [Setup]
 AppId={{63D058A0-40C2-4DDE-A325-A1237142C3E1}
-AppName=uF76
-AppVersion=0.1.0
-AppPublisher=uF76 Audio
-DefaultDirName={autopf}\uF76
+AppName={#MyApp}
+AppVersion={#MyVersion}
+AppPublisher=uFx Audio
+DefaultDirName={autopf}\uFx Audio\uF76
+DisableDirPage=yes
+UsePreviousAppDir=no
 DisableProgramGroupPage=yes
 SourceDir=..
 OutputDir=installer\Output
 OutputBaseFilename=uF76-Setup
 Compression=lzma2
 SolidCompression=yes
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+WizardStyle=modern
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
+UninstallDisplayName={#MyApp} (uFx Audio)
+UninstallDisplayIcon={app}\{#MyExe}
 
 [Types]
-Name: "full"; Description: "Full installation"
-Name: "custom"; Description: "Custom installation"; Flags: iscustom
+Name: "full"; Description: "VST3 plugin and standalone app"
+Name: "custom"; Description: "Choose what to install"; Flags: iscustom
 
 [Components]
 Name: "vst3"; Description: "VST3 plugin"; Types: full custom; Flags: fixed
-Name: "standalone"; Description: "Standalone application"; Types: full
+Name: "standalone"; Description: "Standalone app"; Types: full
+
+[Tasks]
+Name: "desktopicon"; Description: "Put a {#MyApp} shortcut on the Desktop"; GroupDescription: "Shortcuts:"; Components: standalone
+
+[InstallDelete]
+Type: filesandordirs; Name: "{commoncf64}\VST3\{#MyVst3}"
+Type: files; Name: "{autoprograms}\{#MyApp}.lnk"
 
 [Files]
-Source: "dist\VST3\uF76.vst3\*"; DestDir: "{commoncf64}\VST3\uF76.vst3"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: vst3
-Source: "dist\Standalone\uF76.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist; Components: standalone
+Source: "dist\VST3\{#MyVst3}\*"; DestDir: "{commoncf64}\VST3\uFx Audio\{#MyVst3}"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: vst3
+Source: "dist\Standalone\{#MyExe}"; DestDir: "{app}"; Flags: ignoreversion; Components: standalone
 
 [Icons]
-Name: "{autoprograms}\uF76"; Filename: "{app}\uF76.exe"; Components: standalone
+Name: "{autoprograms}\uFx Audio\{#MyApp}"; Filename: "{app}\{#MyExe}"; Components: standalone
+Name: "{autodesktop}\{#MyApp}"; Filename: "{app}\{#MyExe}"; Components: standalone; Tasks: desktopicon
+
+[Code]
+// An installed version that lives in another folder (from before the uFx Audio folder) is uninstalled first.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Key, OldDir, Uninstaller: String;
+  Code: Integer;
+begin
+  Result := '';
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + ExpandConstant('{{63D058A0-40C2-4DDE-A325-A1237142C3E1}') + '_is1';
+  if RegQueryStringValue(HKA, Key, 'Inno Setup: App Path', OldDir)
+     and (CompareText(RemoveBackslashUnlessRoot(OldDir), ExpandConstant('{app}')) <> 0)
+     and RegQueryStringValue(HKA, Key, 'UninstallString', Uninstaller) then
+    if not Exec(RemoveQuotes(Uninstaller), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+      Log('The earlier version could not be uninstalled: ' + SysErrorMessage(Code));
+end;

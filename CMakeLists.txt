@@ -18,8 +18,11 @@ juce_add_plugin(uF76
     COMPANY_NAME "uF76 Audio"
     PLUGIN_MANUFACTURER_CODE Ufau
     PLUGIN_CODE uF76
-    FORMATS VST3 Standalone
+    FORMATS VST3 Standalone AU
     PRODUCT_NAME "uF76"
+    BUNDLE_ID com.ufxaudio.uf76
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "uF76 needs your audio input to process it."
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
