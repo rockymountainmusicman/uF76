@@ -43,6 +43,16 @@ jobs:
       - name: Tests
         run: ctest --test-dir build -C Release --output-on-failure
 
+      # the app must offer ASIO: JUCE's ASIO code looks its drivers up under this registry key
+      - name: ASIO is in the app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = "build/uF76_artefacts/Release/Standalone/uF76.exe"
+          $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes((Resolve-Path $exe)))
+          if (-not $text.Contains('software\asio'.ToCharArray() -join "`0")) { throw "no ASIO support in $exe" }
+          Write-Host "ASIO support found in $exe"
+
       - name: Linux package
         if: runner.os == 'Linux'
         run: bash installer/linux/make-tar.sh build/uF76_artefacts/Release TheBlackAndBlue
@@ -61,6 +71,27 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyVersion=$version" installer\uF76.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item installer/Output/TheBlackAndBlue-Setup.exe dist/
+
+      # an old uF76 is on this machine first; the installer must replace it and its shortcuts
+      - name: Windows installer test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vst3 = "$env:CommonProgramFiles\VST3"; $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs"
+          New-Item -ItemType Directory -Force "$vst3\uFx Audio\uF76.vst3", "$menu\uFx Audio" | Out-Null
+          Set-Content "$vst3\uFx Audio\uF76.vst3\old.txt" old; Set-Content "$menu\uFx Audio\uF76.lnk" old
+          $p = Start-Process dist\TheBlackAndBlue-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer ended with $($p.ExitCode)" }
+          $app = "$env:ProgramFiles\Umberfield Audio\uF76\uF76.exe"
+          foreach ($f in $app, "$vst3\Umberfield Audio\uF76.vst3\Contents\x86_64-win\uF76.vst3", "$menu\Umberfield Audio\The Black and Blue.lnk") { if (-not (Test-Path $f)) { throw "Missing: $f" } }
+          foreach ($f in "$vst3\uFx Audio\uF76.vst3", "$menu\uFx Audio\uF76.lnk") { if (Test-Path $f) { throw "Still there: $f" } }
+          $run = Start-Process $app -PassThru; Start-Sleep 8
+          if ($run.HasExited) { throw "The app closed by itself with $($run.ExitCode)" }
+          Stop-Process $run
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pv.zip; Expand-Archive pv.zip pv
+          $v = Start-Process pv\pluginval.exe -ArgumentList '--strictness-level', '5', '--validate-in-process', '--validate', "`"$vst3\Umberfield Audio\uF76.vst3`"" -Wait -PassThru -NoNewWindow
+          if ($v.ExitCode -ne 0) { throw "pluginval ended with $($v.ExitCode)" }
+          Write-Host "Installed, opened and validated"
 
       - uses: actions/upload-artifact@v6
         with:

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(uF76 VERSION 0.2.0 LANGUAGES C CXX)
+project(uF76 VERSION 0.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -57,6 +57,11 @@ target_compile_definitions(uF76 PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
+
+# ASIO drivers in the Windows standalone app. JUCE has shipped the ASIO headers since 8.0.11, so no SDK folder is needed here.
+if(WIN32)
+    target_compile_definitions(uF76 PUBLIC JUCE_ASIO=1)
+endif()
 
 target_link_libraries(uF76
     PRIVATE
