@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(uF76 VERSION 0.1.0 LANGUAGES C CXX)
+project(uF76 VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,19 +15,22 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(uF76
-    COMPANY_NAME "uF76 Audio"
+    COMPANY_NAME "Umberfield Audio"
     PLUGIN_MANUFACTURER_CODE Ufau
     PLUGIN_CODE uF76
     FORMATS VST3 Standalone AU
+    # What hosts show. The file, the codes and the bundle ID stay uF76, so sessions made with uF76 still find the plugin.
+    PLUGIN_NAME "The Black and Blue"
+    DESCRIPTION "Two FET limiting amplifiers, black and blue, in one compressor"
     PRODUCT_NAME "uF76"
     BUNDLE_ID com.ufxaudio.uf76
     MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "uF76 needs your audio input to process it."
+    MICROPHONE_PERMISSION_TEXT "The Black and Blue needs your audio input to process it."
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
-    VST3_CATEGORIES Fx Distortion
+    VST3_CATEGORIES Fx Dynamics
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/icons/icon-small.png")
 
@@ -45,6 +48,9 @@ target_sources(uF76 PRIVATE
     Source/PluginEditor.cpp
     Source/PluginEditor.h
     Source/UserPresets.h
+    Source/Fonts.h
+    Source/Emblem.h
+    Source/dsp/FetComp.h
     Source/dsp/OpticalComp.h)
 
 target_compile_definitions(uF76 PUBLIC
@@ -66,3 +72,15 @@ enable_testing()
 add_executable(uF76DspTest tests/DspTest.cpp)
 target_include_directories(uF76DspTest PRIVATE Source/dsp)
 add_test(NAME uF76DspTest COMMAND uF76DspTest)
+add_executable(FetTest tests/FetTest.cpp)
+target_include_directories(FetTest PRIVATE Source/dsp)
+add_test(NAME FetTest COMMAND FetTest)
+
+# ---- the panels to PNG, and the plugin's sessions, presets and mono checks ----
+#   cmake --build build --target PluginTest, then run it with a folder to draw into (on Linux without a screen: xvfb-run)
+juce_add_console_app(PluginTest PRODUCT_NAME "PluginTest")
+set_target_properties(PluginTest PROPERTIES EXCLUDE_FROM_ALL TRUE)
+target_sources(PluginTest PRIVATE tests/PluginTest.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(PluginTest PRIVATE Source)
+target_compile_definitions(PluginTest PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(PluginTest PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)

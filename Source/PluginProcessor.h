@@ -2,7 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
-#include "dsp/OpticalComp.h"
+#include "dsp/FetComp.h"
 
 class Uf76Processor : public juce::AudioProcessor
 {
@@ -18,7 +18,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "uF76"; }
+    const juce::String getName() const override { return "The Black and Blue"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -48,8 +48,9 @@ public:
 private:
 
     uf76::Params readParams() const;
+    uf76::FetParams readFetParams() const;
 
-    uf76::OpticalCompressor comp;
+    uf76::BlackAndBlue comp;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Uf76Processor)
 };

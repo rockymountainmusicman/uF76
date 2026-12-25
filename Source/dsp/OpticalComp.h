@@ -59,6 +59,7 @@ struct Params
     double color = 0.3;                    // 0..1
     bool   link = true;
     bool   active = true;
+    bool   compress = true;                // off: the signal still runs through the circuit, for its sound alone
 };
 
 inline double ratioValue (int index)
@@ -139,7 +140,7 @@ public:
             auto& s = ch[c];
             const double ms = current.link ? linkedMs : s.ms;
             const double levelDb = 10.0 * std::log10 (ms + 1.0e-12);
-            const double wanted = lightForReductionDb (staticReductionDb (levelDb, ratio));
+            const double wanted = current.compress ? lightForReductionDb (staticReductionDb (levelDb, ratio)) : 0.0;
 
             // fast stage follows the wanted light, slow stage remembers how long we've been compressing
             s.fast += (wanted - s.fast) * (wanted > s.fast ? aAttack : aRelFast);
@@ -179,6 +180,7 @@ private:
         current.ratioIndex = target.ratioIndex;
         current.link = target.link;
         current.active = target.active;
+        current.compress = target.compress;
         mix += ((target.active ? 1.0 : 0.0) - mix) * s;
 
         inGain  = dbToLin (current.inputDb);

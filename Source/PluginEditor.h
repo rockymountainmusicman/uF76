@@ -1,55 +1,77 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include "Look.h"
 #include "UserPresets.h"
 
-// Simple segmented bar meter used for gain reduction / output level.
-class MeterBar : public juce::Component
+// The face of The Black and Blue: a prize-fight bill from the 1940s, printed in ink on paper. The corner you pick, black or
+// blue, colours the panel. Everything is drawn in code.
+namespace bnb
 {
-public:
-    void setReading (float newFill, const juce::String& newText, bool isEnabled)
-    {
-        fill = juce::jlimit (0.0f, 1.0f, newFill);
-        text = newText;
-        enabled = isEnabled;
-        repaint();
-    }
-
-    void paint (juce::Graphics& g) override
-    {
-        auto r = getLocalBounds().toFloat();
-        g.setColour (juce::Colour (0xff0b0c10));
-        g.fillRoundedRectangle (r, 6.0f);
-
-        auto bar = r.reduced (8.0f, 8.0f);
-        bar.removeFromBottom (14.0f);
-        const int segments = 40;
-        const float segW = bar.getWidth() / (float) segments;
-        for (int i = 0; i < segments; ++i)
-        {
-            const float pos = (float) i / (float) segments;
-            const bool lit = enabled && pos < fill;
-            auto colour = pos < 0.7f ? juce::Colour (0xff5ec2b7)
-                        : pos < 0.9f ? juce::Colour (0xffe8b04a)
-                                     : juce::Colour (0xffd8483c);
-            g.setColour (lit ? colour : juce::Colour (0xff1c1e25));
-            g.fillRect (bar.getX() + (float) i * segW + 1.0f, bar.getY(), segW - 2.0f, bar.getHeight());
-        }
-
-        g.setColour (juce::Colours::lightgrey);
-        g.setFont (juce::FontOptions (12.0f));
-        g.drawText (enabled ? text : juce::String ("meter off"),
-                    getLocalBounds().removeFromBottom (18).reduced (8, 0), juce::Justification::centredRight);
-    }
-
-private:
-    float fill = 0.0f;
-    juce::String text;
-    bool enabled = true;
+struct Fonts
+{
+    juce::Typeface::Ptr title, caps, label;
+    Fonts();
+    static juce::Font of (const juce::Typeface::Ptr& t, float h) { return juce::Font (juce::FontOptions (t).withHeight (h)); }
 };
 
-class Uf76Editor : public juce::AudioProcessorEditor, private juce::Timer
+struct Look final : public juce::LookAndFeel_V4
+{
+    explicit Look (const Fonts&);
+    juce::Font getComboBoxFont (juce::ComboBox&) override               { return Fonts::of (fonts.label, 16.0f); }
+    juce::Font getTextButtonFont (juce::TextButton&, int) override      { return Fonts::of (fonts.label, 16.0f); }
+    juce::Font getPopupMenuFont() override                              { return Fonts::of (fonts.label, 17.0f); }
+    const Fonts& fonts;
+};
+
+struct Theme { juce::Colour panel, band, letters, lettersOnBand; };
+Theme themeOf (int model);
+
+class Knob final : public juce::Slider
+{
+public:
+    Knob (const juce::String& name, const juce::String& help, float diameter, const Fonts&);
+    void paint (juce::Graphics&) override;
+    bool hitTest (int x, int y) override;
+    void mouseEnter (const juce::MouseEvent& e) override { over = true;  repaint(); juce::Slider::mouseEnter (e); }
+    void mouseExit (const juce::MouseEvent& e) override  { over = false; repaint(); juce::Slider::mouseExit (e); }
+    void placeAt (float cx, float cy);
+    juce::Colour letters;
+private:
+    juce::Point<float> centre() const { return { (float) getWidth() * 0.5f, d * 0.5f + 14.0f }; }
+    const float d;
+    const Fonts& fonts;
+    bool over = false;
+};
+
+// A push button (ratio, meter), a lamp with words beside it, or a corner card (circuit).
+class Push final : public juce::Button
+{
+public:
+    enum Kind { key, lamp, corner };
+    Push (Kind, const juce::String& text, const juce::String& help, const Fonts&, int model = 0);
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+    juce::Colour letters;
+    juce::String line;                   // corner: the words under the name
+private:
+    const Kind kind;
+    const int model;
+    const Fonts& fonts;
+};
+
+class Needle final : public juce::Component
+{
+public:
+    explicit Needle (const Fonts& f) : fonts (f) {}
+    void show (int mode, float db);
+    void paint (juce::Graphics&) override;
+private:
+    const Fonts& fonts;
+    int mode = -1;
+    float at = 0.0f;                     // 0 left .. 1 right
+};
+}
+
+class Uf76Editor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit Uf76Editor (Uf76Processor&);
@@ -57,37 +79,38 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void refresh();                      // the buttons and colours follow the parameters
+    static constexpr int baseW = 900, baseH = 550;
 
 private:
-    using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
-    using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
-    using CA = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
-
     void timerCallback() override;
-    void layout();
-    void setupKnob (juce::Slider&, juce::Label&, const juce::String& name, const juce::String& suffix);
-    void setupBar (juce::Slider&, juce::Label&, const juce::String& name);
+    float get (const char* id) const { return processor.apvts.getRawParameterValue (id)->load(); }
+    void tap (const char* id, float value);
+    void paintBack (juce::Graphics&);
 
-    PedalLookAndFeel look { juce::Colour (0xff5ec2b7) };   // must stay the first member
+    struct Back final : juce::Component
+    {
+        Uf76Editor* owner = nullptr;
+        void paint (juce::Graphics& g) override { owner->paintBack (g); }
+    };
 
     Uf76Processor& processor;
+    bnb::Fonts fonts;                    // before everything that draws with them
+    bnb::Look look { fonts };
+    juce::Component content;             // laid out at baseW x baseH and scaled to the window
+    Back back;
+    juce::Path emblem;
+    std::unique_ptr<ufx::PresetBar> presets;
+    bnb::Knob input, output, attack, release, colour;
+    bnb::Needle needle;
+    juce::OwnedArray<bnb::Push> corners, ratios, meters;
+    bnb::Push allIn, on, link, colourOnly;
+    juce::TooltipWindow tips { this, 600 };
 
-    juce::Component content;   // all controls live here and are scaled to the window size
-    static constexpr int baseW = 640, baseH = 460;
+    using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
+    std::vector<std::unique_ptr<SA>> attachments;
 
-    juce::Rectangle<int> panelMeter, panelMain;
-    MeterBar meter;
-    juce::ToggleButton active { "On" }, link { "Link" };
-    juce::ComboBox ratio, meterMode;
-    std::unique_ptr<ufx::PresetBar> presets;   // factory presets + your own (Save / Delete)
-    juce::Label ratioL, meterModeL;
-    juce::Slider input, attack, release, output, color;
-    juce::Label inputL, attackL, releaseL, outputL, colorL;
-
-    std::unique_ptr<BA> aActive, aLink;
-    std::unique_ptr<CA> aRatio, aMeter;
-    std::unique_ptr<SA> aInput, aAttack, aRelease, aOutput, aColor;
-
+    int model = -1;
     float shown = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Uf76Editor)
