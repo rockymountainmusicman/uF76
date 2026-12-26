@@ -36,9 +36,9 @@ jobs:
       - name: Mac installer
         run: |
           version=$(sed -nE 's/^project\(uF76 VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
-          bash installer/mac/make-pkg.sh build/uF76_artefacts/Release uF76 "uF76" "$version"
+          bash installer/mac/make-pkg.sh build/uF76_artefacts/Release uF76 "The Black and Blue" "$version"
 
       - uses: actions/upload-artifact@v6
         with:
-          name: uF76-Mac
+          name: TheBlackAndBlue-Mac
           path: dist/uF76-Mac.pkg

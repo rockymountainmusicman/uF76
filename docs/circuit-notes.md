@@ -1,5 +1,31 @@
 # Circuit notes
 
+## The Black and The Blue (`Source/dsp/FetComp.h`)
+
+**Published facts used** (Universal Audio's revision history and 1176LN manual):
+
+- Both: the gain FET is the lower half of a voltage divider; fixed threshold; ratios 4, 8, 12 and 20; attack 20 to 800 us; release
+  50 ms to 1.1 s, slower after sustained signals; class A line amplifier into an output transformer.
+- Blue (revisions A and AB): FET input stage, no low-noise circuit, more distortion.
+- Black (revisions C to E): the low-noise circuit keeps the gain FET in its linear range; bipolar input stage; under 0.5% THD while
+  limiting at the slowest release. Its program dependency differs from the blue one's.
+
+**Our choices, not measurements of a real unit** (the `fetVoice` table): the exact amount and mix of harmonics, amplifier headroom,
+knee widths, thresholds, how much of the release is slow and how slow, everything about All (ratio 15:1, a wide knee, a late attack,
+six times the FET distortion) and the transformer, which is only a low cut. Noise is not modelled.
+
+**Measured from the model** (`tests/FetTest.cpp`, 1 kHz, 8.6 dB reduction, slowest release):
+
+| | THD | 2nd | 3rd | THD with All |
+|---|---|---|---|---|
+| Black | 0.32% | 0.05% | 0.31% | 0.7% |
+| Blue | 1.24% | 1.06% | 0.63% | 8.2% |
+
+At 48 kHz the shortest attack is two samples (42 us). A real unit's detector listens after the FET; the model uses the exact
+feed-forward equivalent, which needs no delay in the loop.
+
+## Opto (`Source/dsp/OpticalComp.h`), the circuit of uF76
+
 Source: a published schematic (not included here), a vintage tube optical leveling amplifier. The signal runs through a photoconductive cell that is lit by an electroluminescent panel. A sidechain amplifier drives the light from the output level. The plugin takes the compression behaviour from that circuit.
 
 The control set (Input, Output, Attack, Release, Ratio, Meter) follows a FET-style limiter front panel. An optical cell has no true attack, release or ratio controls, so those are mapped onto the optical model, as described below. The window design is original and is not a copy of any hardware faceplate. This plugin is an independent model and is not affiliated with or endorsed by any manufacturer.

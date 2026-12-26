@@ -1,8 +1,10 @@
 #pragma once
-// User presets for the uFx plugins: a small bar with a preset list (factory presets, if the plugin has any, and your own),
+// User presets for the Umberfield plugins: a small bar with a preset list (factory presets, if the plugin has any, and your own),
 // Save, Delete and previous / next. A user preset is the plugin's whole state, so anything the plugin saves in a session
 // (for The Sculptor that includes the impulse responses themselves) is in the preset too.
-// Files: Documents / uFx Presets / <plugin name> / <preset name>.ufxpreset  (plain XML, safe to copy between computers)
+// Files: Documents / Umberfield Presets / <plugin name> / <preset name>.ufxpreset  (plain XML, safe to copy between computers).
+// Presets from when the maker was called uFx are in Documents / uFx Presets, and those of a renamed plugin in a folder with its earlier
+// name. They stay there and are listed too.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -10,15 +12,49 @@ namespace ufx
 {
 struct UserPresets
 {
-    static juce::File folderFor (const juce::String& plugin)
+    static juce::File folderIn (const char* top, const juce::String& plugin)
     {
         return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("uFx Presets").getChildFile (juce::File::createLegalFileName (plugin));
+                   .getChildFile (top).getChildFile (juce::File::createLegalFileName (plugin));
+    }
+    static juce::File folderFor (const juce::String& plugin) { return folderIn ("Umberfield Presets", plugin); }
+
+    // The name a plugin's presets were filed under before it was renamed, or an empty string.
+    static juce::String earlierName (const juce::String& plugin)
+    {
+        static const char* const renamed[][2] = { { "The Black and Blue", "uF76" }, { "The U-Tuner", "uFxTuner" },
+                                                  { "The Unicycle", "The King" }, { "The Dual", "TheDarkOne" } };
+        for (auto& r : renamed)
+            if (plugin == r[0]) return r[1];
+        return {};
+    }
+
+    // Every folder the presets can be in, the one for new presets first.
+    static juce::Array<juce::File> foldersFor (const juce::String& plugin)
+    {
+        juce::Array<juce::File> dirs { folderFor (plugin), folderIn ("uFx Presets", plugin) };
+        if (const auto was = earlierName (plugin); was.isNotEmpty())
+        {
+            dirs.add (folderIn ("Umberfield Presets", was));
+            dirs.add (folderIn ("uFx Presets", was));
+        }
+        return dirs;
+    }
+
+    // Where a preset with this name is saved. One that is already in an older folder is updated there, so no name is there twice.
+    static juce::File fileFor (const juce::String& plugin, const juce::String& name)
+    {
+        for (auto& dir : foldersFor (plugin))
+            if (const auto file = dir.getChildFile (name + ".ufxpreset"); file.existsAsFile()) return file;
+        return folderFor (plugin).getChildFile (name + ".ufxpreset");
     }
 
     static juce::Array<juce::File> list (const juce::String& plugin)
     {
-        auto files = folderFor (plugin).findChildFiles (juce::File::findFiles, false, "*.ufxpreset");
+        juce::Array<juce::File> files;
+        for (auto& dir : foldersFor (plugin))
+            for (auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.ufxpreset"))
+                if (fileFor (plugin, f.getFileNameWithoutExtension()) == f) files.add (f);
         std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
                    { return a.getFileNameWithoutExtension().compareNatural (b.getFileNameWithoutExtension()) < 0; });
         return files;
@@ -29,7 +65,9 @@ struct UserPresets
         juce::MemoryBlock state;
         p.getStateInformation (state);
         juce::XmlElement root ("UFXPRESET");
-        root.setAttribute ("plugin", plugin);
+        // a preset in the folder of the plugin's earlier name keeps that name, so an older version still opens it
+        const auto was = earlierName (plugin);
+        root.setAttribute ("plugin", was.isNotEmpty() && file.getParentDirectory().getFileName() == was ? was : plugin);
         root.setAttribute ("version", 1);
         root.setAttribute ("saved", juce::Time::getCurrentTime().toISO8601 (true));
         root.createNewChildElement ("STATE")->addTextElement (state.toBase64Encoding());
@@ -41,9 +79,10 @@ struct UserPresets
     static juce::String load (juce::AudioProcessor& p, const juce::String& plugin, const juce::File& file)
     {
         const auto xml = juce::XmlDocument::parse (file);
-        if (xml == nullptr || ! xml->hasTagName ("UFXPRESET")) return "Not a uFx preset: " + file.getFileName();
-        if (xml->getStringAttribute ("plugin") != plugin)
-            return file.getFileName() + " is a preset for " + xml->getStringAttribute ("plugin") + ", not " + plugin;
+        if (xml == nullptr || ! xml->hasTagName ("UFXPRESET")) return "Not an Umberfield preset: " + file.getFileName();
+        const auto madeFor = xml->getStringAttribute ("plugin");
+        if (madeFor != plugin && (madeFor.isEmpty() || madeFor != earlierName (plugin)))
+            return file.getFileName() + " is a preset for " + madeFor + ", not " + plugin;
         juce::MemoryBlock state;
         if (auto* s = xml->getChildByName ("STATE"); s == nullptr || ! state.fromBase64Encoding (s->getAllSubText().trim()))
             return "The preset file is damaged: " + file.getFileName();
@@ -61,7 +100,7 @@ public:
         : processor (proc), plugin (std::move (pluginName)), factoryNames (std::move (factory)), applyFactory (std::move (applyFactoryPreset))
     {
         box.setTextWhenNothingSelected ("Presets");
-        box.setTooltip ("Factory presets and your own presets (Documents / uFx Presets / " + plugin + ")");
+        box.setTooltip ("Factory presets and your own presets (Documents / Umberfield Presets / " + plugin + ")");
         box.onChange = [this] { chosen (box.getSelectedId()); };
         saveBtn.setTooltip ("Save the current settings as a preset of your own");
         saveBtn.onClick = [this] { askName(); };
@@ -126,7 +165,9 @@ private:
         if (id == 0) return;
         if (id == folderId)
         {
-            const auto dir = UserPresets::folderFor (plugin);
+            auto dir = UserPresets::folderFor (plugin);
+            for (auto& d : UserPresets::foldersFor (plugin))
+                if (d.isDirectory()) { dir = d; break; }
             dir.createDirectory();
             dir.startAsProcess();
             box.setText (currentName, juce::dontSendNotification);
@@ -165,7 +206,7 @@ private:
     void askName()
     {
         if (dialog != nullptr) return;
-        auto* w = new juce::AlertWindow ("Save preset", "Name for this preset (it goes to Documents / uFx Presets / " + plugin + ")",
+        auto* w = new juce::AlertWindow ("Save preset", "Name for this preset (it goes to Documents / Umberfield Presets / " + plugin + ")",
                                          juce::MessageBoxIconType::NoIcon, this);
         w->addTextEditor ("name", currentIsUser ? currentName : juce::String(), "Name");
         w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
@@ -177,7 +218,7 @@ private:
             if (safe == nullptr || result != 1) return;
             const auto name = juce::File::createLegalFileName (w->getTextEditorContents ("name").trim());
             if (name.isEmpty()) return;
-            const auto file = UserPresets::folderFor (safe->plugin).getChildFile (name + ".ufxpreset");
+            const auto file = UserPresets::fileFor (safe->plugin, name);
             if (! UserPresets::save (safe->processor, safe->plugin, file)) { safe->showMessage ("Could not save the preset", file.getFullPathName()); return; }
             safe->currentName = name; safe->currentIsUser = true;
             safe->refresh();
