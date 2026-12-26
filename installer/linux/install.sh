@@ -21,13 +21,14 @@ id_of() { printf 'ufxaudio-%s.desktop' "$(printf '%s' "$1" | tr '[:upper:] ' '[:
 # products.txt: id|name people see|file name on Windows and the Mac|...  The files here have the name people see.
 products="Umberfield Uninstaller/products.txt"
 shown_of() { awk -F'|' -v n="$1" '!/^#/ && ($2 == n || $3 == n) { print $2; exit }' "$products" 2>/dev/null || true; }
-old_of() { awk -F'|' -v n="$1" '!/^#/ && $2 == n && $3 != n { print $3; exit }' "$products" 2>/dev/null || true; }   # the first Linux versions had this one
+# the names its files had before, one on each line: the file name of the first Linux versions, and the "#was" lines
+old_of() { awk -F'|' -v n="$1" '{ sub(/\r$/, "") } $1 == "#was" { was[$2] = was[$2] $3 "\n" } !/^#/ && $2 == n { id = $1; if ($3 != n) print $3 } END { printf "%s", was[id] }' "$products" 2>/dev/null || true; }
 
 shopt -s nullglob
 for p in VST3/*.vst3; do
     n="$(basename "$p")"
     rm -rf "${vst3:?}/Umberfield Audio/$n" "${vst3:?}/uFx Audio/$n" "${vst3:?}/$n"      # the last two: copies from before this folder
-    old="$(old_of "${n%.vst3}")"; [ -z "$old" ] || rm -rf "${vst3:?}/Umberfield Audio/$old.vst3" "${vst3:?}/uFx Audio/$old.vst3"
+    while IFS= read -r old; do rm -rf "${vst3:?}/Umberfield Audio/$old.vst3" "${vst3:?}/uFx Audio/$old.vst3"; done < <(old_of "${n%.vst3}")
     [ "$mode" = --uninstall ] && { echo "Removed $n"; continue; }
     mkdir -p "$vst3/Umberfield Audio"; cp -R "$p" "$vst3/Umberfield Audio/"
     echo "Installed $vst3/Umberfield Audio/$n"
@@ -35,11 +36,10 @@ done
 
 for d in Apps/*/; do
     n="$(basename "$d")"; f="$(id_of "$n")"; had=""
-    old="$(old_of "$n")"
-    if [ -n "$old" ]; then
+    while IFS= read -r old; do
         o="$(id_of "$old")"; [ ! -e "$desk/$o" ] || had=1
         rm -rf "${apps:?}/$old" "${oldapps:?}/$old" "${menu:?}/$o" "${desk:?}/$o"
-    fi
+    done < <(old_of "$n")
     rm -rf "${apps:?}/$n" "${oldapps:?}/$n" "${menu:?}/$f"
     [ "$mode" = --uninstall ] && { rm -f "$desk/$f"; echo "Removed $n"; continue; }
     mkdir -p "$apps" "$menu"; cp -R "$d" "$apps/$n"; chmod +x "$apps/$n/$n"

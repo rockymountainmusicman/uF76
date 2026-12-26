@@ -3,7 +3,8 @@
 // Save, Delete and previous / next. A user preset is the plugin's whole state, so anything the plugin saves in a session
 // (for The Sculptor that includes the impulse responses themselves) is in the preset too.
 // Files: Documents / Umberfield Presets / <plugin name> / <preset name>.ufxpreset  (plain XML, safe to copy between computers).
-// Presets from when the maker was called uFx are in Documents / uFx Presets. They stay there and are listed too.
+// Presets from when the maker was called uFx are in Documents / uFx Presets, and those of a renamed plugin in a folder with its earlier
+// name. They stay there and are listed too.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -16,22 +17,44 @@ struct UserPresets
         return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
                    .getChildFile (top).getChildFile (juce::File::createLegalFileName (plugin));
     }
-    static juce::File folderFor (const juce::String& plugin)    { return folderIn ("Umberfield Presets", plugin); }
-    static juce::File oldFolderFor (const juce::String& plugin) { return folderIn ("uFx Presets", plugin); }
+    static juce::File folderFor (const juce::String& plugin) { return folderIn ("Umberfield Presets", plugin); }
 
-    // Where a preset with this name is saved. One that is already in the old folder is updated there, so no name is there twice.
+    // The name a plugin's presets were filed under before it was renamed, or an empty string.
+    static juce::String earlierName (const juce::String& plugin)
+    {
+        static const char* const renamed[][2] = { { "The Black and Blue", "uF76" }, { "The U-Tuner", "uFxTuner" },
+                                                  { "The Unicycle", "The King" }, { "The Dual", "TheDarkOne" } };
+        for (auto& r : renamed)
+            if (plugin == r[0]) return r[1];
+        return {};
+    }
+
+    // Every folder the presets can be in, the one for new presets first.
+    static juce::Array<juce::File> foldersFor (const juce::String& plugin)
+    {
+        juce::Array<juce::File> dirs { folderFor (plugin), folderIn ("uFx Presets", plugin) };
+        if (const auto was = earlierName (plugin); was.isNotEmpty())
+        {
+            dirs.add (folderIn ("Umberfield Presets", was));
+            dirs.add (folderIn ("uFx Presets", was));
+        }
+        return dirs;
+    }
+
+    // Where a preset with this name is saved. One that is already in an older folder is updated there, so no name is there twice.
     static juce::File fileFor (const juce::String& plugin, const juce::String& name)
     {
-        const auto file = folderFor (plugin).getChildFile (name + ".ufxpreset");
-        const auto old = oldFolderFor (plugin).getChildFile (name + ".ufxpreset");
-        return ! file.existsAsFile() && old.existsAsFile() ? old : file;
+        for (auto& dir : foldersFor (plugin))
+            if (const auto file = dir.getChildFile (name + ".ufxpreset"); file.existsAsFile()) return file;
+        return folderFor (plugin).getChildFile (name + ".ufxpreset");
     }
 
     static juce::Array<juce::File> list (const juce::String& plugin)
     {
-        auto files = folderFor (plugin).findChildFiles (juce::File::findFiles, false, "*.ufxpreset");
-        for (auto& f : oldFolderFor (plugin).findChildFiles (juce::File::findFiles, false, "*.ufxpreset"))
-            if (! folderFor (plugin).getChildFile (f.getFileName()).existsAsFile()) files.add (f);
+        juce::Array<juce::File> files;
+        for (auto& dir : foldersFor (plugin))
+            for (auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.ufxpreset"))
+                if (fileFor (plugin, f.getFileNameWithoutExtension()) == f) files.add (f);
         std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
                    { return a.getFileNameWithoutExtension().compareNatural (b.getFileNameWithoutExtension()) < 0; });
         return files;
@@ -42,7 +65,9 @@ struct UserPresets
         juce::MemoryBlock state;
         p.getStateInformation (state);
         juce::XmlElement root ("UFXPRESET");
-        root.setAttribute ("plugin", plugin);
+        // a preset in the folder of the plugin's earlier name keeps that name, so an older version still opens it
+        const auto was = earlierName (plugin);
+        root.setAttribute ("plugin", was.isNotEmpty() && file.getParentDirectory().getFileName() == was ? was : plugin);
         root.setAttribute ("version", 1);
         root.setAttribute ("saved", juce::Time::getCurrentTime().toISO8601 (true));
         root.createNewChildElement ("STATE")->addTextElement (state.toBase64Encoding());
@@ -55,8 +80,9 @@ struct UserPresets
     {
         const auto xml = juce::XmlDocument::parse (file);
         if (xml == nullptr || ! xml->hasTagName ("UFXPRESET")) return "Not an Umberfield preset: " + file.getFileName();
-        if (xml->getStringAttribute ("plugin") != plugin)
-            return file.getFileName() + " is a preset for " + xml->getStringAttribute ("plugin") + ", not " + plugin;
+        const auto madeFor = xml->getStringAttribute ("plugin");
+        if (madeFor != plugin && (madeFor.isEmpty() || madeFor != earlierName (plugin)))
+            return file.getFileName() + " is a preset for " + madeFor + ", not " + plugin;
         juce::MemoryBlock state;
         if (auto* s = xml->getChildByName ("STATE"); s == nullptr || ! state.fromBase64Encoding (s->getAllSubText().trim()))
             return "The preset file is damaged: " + file.getFileName();
@@ -140,7 +166,8 @@ private:
         if (id == folderId)
         {
             auto dir = UserPresets::folderFor (plugin);
-            if (! dir.isDirectory() && UserPresets::oldFolderFor (plugin).isDirectory()) dir = UserPresets::oldFolderFor (plugin);
+            for (auto& d : UserPresets::foldersFor (plugin))
+                if (d.isDirectory()) { dir = d; break; }
             dir.createDirectory();
             dir.startAsProcess();
             box.setText (currentName, juce::dontSendNotification);

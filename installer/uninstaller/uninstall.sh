@@ -44,6 +44,7 @@ load() {      # sets P_* for one id; fails for an id that is not in the list
     done < "$list"
     echo "Unknown product: $1" >&2; return 1
 }
+was() { sed -n "s/^#was|$P_ID|//p" "$list" | tr -d '\r'; }      # the names the loaded product had in between
 low() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 desktop_id() { printf 'ufxaudio-%s.desktop' "$(printf '%s' "$1" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')"; }
 
@@ -75,12 +76,11 @@ paths() {     # CLASS: what the loaded product has, one path on each line
                       "$home/Library/Audio/Plug-Ins/Components/$f.component"
         else
             # on Linux the files have the name people see; the first Linux versions had the file name of Windows and the Mac
-            while :; do
+            while IFS= read -r f; do
+                [ -n "$f" ] || continue
                 emit "$vst3/Umberfield Audio/$f.vst3" "$vst3/uFx Audio/$f.vst3"; emit_ours "$vst3/$f.vst3"
                 emit "$apps/$f" "$oldapps/$f" "$menu/$(desktop_id "$f")" "$desk/$(desktop_id "$f")"
-                [ "$f" != "$n" ] || break
-                f="$n"
-            done
+            done < <({ printf '%s\n' "$P_FILE" "$P_NAME"; was; } | awk '!seen[$0]++')
         fi;;
     system)                                    # Mac: what the installer put there as administrator
         [ -n "$mac" ] || return 0

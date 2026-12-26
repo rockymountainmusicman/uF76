@@ -21,7 +21,7 @@ uF76, and its files and this repository still are, so sessions made with uF76 ke
 
 ## Presets
 
-The list has factory presets and your own. **Save** puts all settings in `Documents / Umberfield Presets / uF76` (small `.ufxpreset`
+The list has factory presets and your own. **Save** puts all settings in `Documents / Umberfield Presets / The Black and Blue` (small `.ufxpreset`
 files, safe to copy to another computer); presets saved with uF76 are listed too. **Delete** moves one of yours to the trash.
 
 ## Build

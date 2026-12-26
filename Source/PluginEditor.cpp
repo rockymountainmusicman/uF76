@@ -276,8 +276,7 @@ Uf76Editor::Uf76Editor (Uf76Processor& p)
 
     juce::StringArray factory;
     for (int i = 0; i < processor.getNumPresets(); ++i) factory.add (processor.getPresetName (i));
-    // "uF76" is the name the presets are filed under, so the ones already saved stay in the list
-    presets = std::make_unique<ufx::PresetBar> (processor, "uF76", factory, [this] (int i) { processor.applyPreset (i); refresh(); });
+    presets = std::make_unique<ufx::PresetBar> (processor, "The Black and Blue", factory, [this] (int i) { processor.applyPreset (i); refresh(); });
     content.addAndMakeVisible (*presets);
 
     struct Bind { Knob& k; const char* id; };
@@ -296,7 +295,7 @@ Uf76Editor::Uf76Editor (Uf76Processor& p)
     static const char* lines[] = { "Later circuit: tight and clean", "First circuit: round and gritty", "Our own, slow and smooth" };
     for (int m = 0; m < 3; ++m)
     {
-        auto* b = corners.add (new Push (Push::corner, names[m], m == 2 ? "The optical circuit of uF76, for sessions made with it" : "Switch circuits. The knobs stay where they are, so you can compare", fonts, m));
+        auto* b = corners.add (new Push (Push::corner, names[m], m == 2 ? "The optical circuit from the first version of this compressor" : "Switch circuits. The knobs stay where they are, so you can compare", fonts, m));
         b->line = lines[m];
         b->onClick = [this, m] { tap ("model", (float) m); };
         content.addAndMakeVisible (b);
