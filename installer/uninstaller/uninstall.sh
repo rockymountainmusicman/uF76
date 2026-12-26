@@ -74,8 +74,13 @@ paths() {     # CLASS: what the loaded product has, one path on each line
                       "$home/Library/Audio/Plug-Ins/VST3/uFx Audio/$f.vst3" \
                       "$home/Library/Audio/Plug-Ins/Components/$f.component"
         else
-            emit "$vst3/Umberfield Audio/$f.vst3" "$vst3/uFx Audio/$f.vst3"; emit_ours "$vst3/$f.vst3"
-            emit "$apps/$f" "$oldapps/$f" "$menu/$(desktop_id "$f")" "$desk/$(desktop_id "$f")"
+            # on Linux the files have the name people see; the first Linux versions had the file name of Windows and the Mac
+            while :; do
+                emit "$vst3/Umberfield Audio/$f.vst3" "$vst3/uFx Audio/$f.vst3"; emit_ours "$vst3/$f.vst3"
+                emit "$apps/$f" "$oldapps/$f" "$menu/$(desktop_id "$f")" "$desk/$(desktop_id "$f")"
+                [ "$f" != "$n" ] || break
+                f="$n"
+            done
         fi;;
     system)                                    # Mac: what the installer put there as administrator
         [ -n "$mac" ] || return 0

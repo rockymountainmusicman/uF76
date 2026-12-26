@@ -14,15 +14,22 @@ FetchContent_Declare(
     GIT_SHALLOW ON)
 FetchContent_MakeAvailable(JUCE)
 
+# File names: Windows and the Mac keep the old one, so updates replace the old plugin and sessions find it by its file.
+# Linux had no earlier users, so its files have the new name. The codes and the bundle ID are the same on every system.
+set(FILE_NAME "uF76")
+if(UNIX AND NOT APPLE)
+    set(FILE_NAME "The Black and Blue")
+endif()
+
 juce_add_plugin(uF76
     COMPANY_NAME "Umberfield Audio"
     PLUGIN_MANUFACTURER_CODE Ufau
     PLUGIN_CODE uF76
     FORMATS VST3 Standalone AU
-    # What hosts show. The file, the codes and the bundle ID stay uF76, so sessions made with uF76 still find the plugin.
+    # What hosts show. The codes and the bundle ID stay uF76, so sessions made with uF76 still find the plugin.
     PLUGIN_NAME "The Black and Blue"
     DESCRIPTION "Two FET limiting amplifiers, black and blue, in one compressor"
-    PRODUCT_NAME "uF76"
+    PRODUCT_NAME "${FILE_NAME}"
     BUNDLE_ID com.ufxaudio.uf76
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "The Black and Blue needs your audio input to process it."

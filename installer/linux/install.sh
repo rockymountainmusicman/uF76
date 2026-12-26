@@ -6,7 +6,7 @@
 # ./install.sh              install (asks about a Desktop shortcut if there is a standalone app)
 # ./install.sh --desktop    install with a Desktop shortcut, without asking    (--no-desktop: without one)
 # ./install.sh --uninstall  remove it again (your presets, rigs and sessions stay)
-# A version from before the new name, in the uFx Audio folders, is replaced.
+# A version from before the new name, in the uFx Audio folders or under the product's old file name, is replaced.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 mode="${1:-}"
@@ -18,28 +18,40 @@ desk="$(xdg-user-dir DESKTOP 2>/dev/null || true)"; [ -n "$desk" ] && [ "$desk" 
 
 id_of() { printf 'ufxaudio-%s.desktop' "$(printf '%s' "$1" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')"; }
 
+# products.txt: id|name people see|file name on Windows and the Mac|...  The files here have the name people see.
+products="Umberfield Uninstaller/products.txt"
+shown_of() { awk -F'|' -v n="$1" '!/^#/ && ($2 == n || $3 == n) { print $2; exit }' "$products" 2>/dev/null || true; }
+old_of() { awk -F'|' -v n="$1" '!/^#/ && $2 == n && $3 != n { print $3; exit }' "$products" 2>/dev/null || true; }   # the first Linux versions had this one
+
 shopt -s nullglob
 for p in VST3/*.vst3; do
     n="$(basename "$p")"
     rm -rf "${vst3:?}/Umberfield Audio/$n" "${vst3:?}/uFx Audio/$n" "${vst3:?}/$n"      # the last two: copies from before this folder
+    old="$(old_of "${n%.vst3}")"; [ -z "$old" ] || rm -rf "${vst3:?}/Umberfield Audio/$old.vst3" "${vst3:?}/uFx Audio/$old.vst3"
     [ "$mode" = --uninstall ] && { echo "Removed $n"; continue; }
     mkdir -p "$vst3/Umberfield Audio"; cp -R "$p" "$vst3/Umberfield Audio/"
     echo "Installed $vst3/Umberfield Audio/$n"
 done
 
 for d in Apps/*/; do
-    n="$(basename "$d")"; f="$(id_of "$n")"
+    n="$(basename "$d")"; f="$(id_of "$n")"; had=""
+    old="$(old_of "$n")"
+    if [ -n "$old" ]; then
+        o="$(id_of "$old")"; [ ! -e "$desk/$o" ] || had=1
+        rm -rf "${apps:?}/$old" "${oldapps:?}/$old" "${menu:?}/$o" "${desk:?}/$o"
+    fi
     rm -rf "${apps:?}/$n" "${oldapps:?}/$n" "${menu:?}/$f"
     [ "$mode" = --uninstall ] && { rm -f "$desk/$f"; echo "Removed $n"; continue; }
     mkdir -p "$apps" "$menu"; cp -R "$d" "$apps/$n"; chmod +x "$apps/$n/$n"
+    t="$(shown_of "$n")"; t="${t:-$n}"
     icon=""; [ -f "$apps/$n/icon.png" ] && icon="Icon=$apps/$n/icon.png"
     printf '[Desktop Entry]\nType=Application\nName=%s\nComment=Umberfield Audio\nExec="%s"\n%s\nTerminal=false\nCategories=AudioVideo;Audio;\n' \
-        "$n" "$apps/$n/$n" "$icon" | sed '/^$/d' > "${menu:?}/$f"
+        "$t" "$apps/$n/$n" "$icon" | sed '/^$/d' > "${menu:?}/$f"
     chmod +x "${menu:?}/$f"
-    echo "Installed $apps/$n (also in the applications menu)"
+    echo "Installed $t in $apps/$n (also in the applications menu)"
     want=n
-    if [ "$mode" = --desktop ] || [ -e "$desk/$f" ]; then want=y      # a shortcut that is there is kept up to date
-    elif [ -z "$mode" ] && [ -t 0 ]; then read -r -p "Put a $n shortcut on the Desktop? [y/N] " want; fi
+    if [ "$mode" = --desktop ] || [ -e "$desk/$f" ] || [ -n "$had" ]; then want=y      # a shortcut that is there is kept up to date
+    elif [ -z "$mode" ] && [ -t 0 ]; then read -r -p "Put a $t shortcut on the Desktop? [y/N] " want; fi
     case "$want" in [yY]*) mkdir -p "$desk"; cp "$menu/$f" "$desk/$f"; chmod +x "$desk/$f"
         gio set "$desk/$f" metadata::trusted true 2>/dev/null || true; echo "Put a shortcut on the Desktop";; esac
 done
