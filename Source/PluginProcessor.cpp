@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "bookends/BookendsStrip.h"
 
 using APF = juce::AudioParameterFloat;
 using APC = juce::AudioParameterChoice;
@@ -32,7 +33,7 @@ Uf76Processor::Uf76Processor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "STATE", createLayout())
+      apvts (*this, nullptr, "STATE", umberfield::Bookends::with (createLayout()))
 {
 }
 
@@ -62,6 +63,7 @@ uf76::Params Uf76Processor::readParams() const
 
 void Uf76Processor::prepareToPlay (double sampleRate, int)
 {
+    bookends.prepare (sampleRate);
     // No oversampling: the colour stage is alias-suppressed with ADAA (dsp/Adaa.h), so there is no latency either.
     setLatencySamples (0);
     comp.setTarget (readParams());
@@ -70,6 +72,7 @@ void Uf76Processor::prepareToPlay (double sampleRate, int)
 
 void Uf76Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    const auto bookended = bookends.around (buffer);
     juce::ScopedNoDenormals noDenormals;
     const int numCh = juce::jmin (buffer.getNumChannels(), 2);
 
@@ -149,7 +152,7 @@ void Uf76Processor::applyPreset (int index)
             p->setValueNotifyingHost (p->convertTo0to1 (kv.second));
 }
 
-juce::AudioProcessorEditor* Uf76Processor::createEditor() { return new Uf76Editor (*this); }
+juce::AudioProcessorEditor* Uf76Processor::createEditor() { return umberfield::withBookends (new Uf76Editor (*this), apvts); }
 
 void Uf76Processor::getStateInformation (juce::MemoryBlock& dest)
 {
@@ -159,6 +162,7 @@ void Uf76Processor::getStateInformation (juce::MemoryBlock& dest)
 
 void Uf76Processor::setStateInformation (const void* data, int size)
 {
+    bookends.off();   // songs from before Bookends open without it
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
             apvts.replaceState (juce::ValueTree::fromXml (*xml));

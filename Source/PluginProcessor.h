@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "dsp/OpticalComp.h"
+#include "bookends/Bookends.h"
 
 class Uf76Processor : public juce::AudioProcessor
 {
@@ -33,6 +34,7 @@ public:
     void setStateInformation (const void*, int) override;
 
     juce::AudioProcessorValueTreeState apvts;
+    umberfield::Bookends bookends { *this, apvts };   // the pedal's booster and Fetzer Valve, around the whole plugin
 
     // factory presets (applied by the editor)
     int getNumPresets() const;
